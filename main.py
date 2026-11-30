@@ -14,15 +14,14 @@ import asyncio
 from  handlers.user.menu import router
 from database.models import init_db
 from admin_handlers.handlers import router_admin
-from middleware.outer_middleware import ThroattingBaseMiddle
-
+from middleware.outer_middleware import BaseClass
 
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 logging.basicConfig(level=logging.INFO)
 
-antispam = ThroattingBaseMiddle(limit_seconds=1.0)
+antispam = BaseClass(limit_seconds=1.0)
 
 
 

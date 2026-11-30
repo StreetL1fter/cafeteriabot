@@ -11,7 +11,7 @@ class BaseClass(BaseMiddleware):
         self.limit_seconds = limit_seconds
         self.users_last_time = {}
 
-        async def __call__(
+    async def __call__(
                 self,
                 handler: Callable[[Dict[str,Any],TelegramObject],Awaitable[Any]], 
                 event: TelegramObject, 

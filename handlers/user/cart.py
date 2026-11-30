@@ -13,3 +13,4 @@ def build_cart(cart: dict)-> tuple[str,int]:
         )
 
     return "\n".join(lines),total
+

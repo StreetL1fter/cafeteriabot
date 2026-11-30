@@ -69,7 +69,7 @@ async def buy_coffee(callback: types.CallbackQuery,state: FSMContext):
 
     item_key = callback.data.removeprefix("buy_")
 
-    item_info = MENU_DATA[item_key]
+    item_info = MENU_DATA.get(item_key)
     name = item_info["name"]
     size = item_info["size"]
 
