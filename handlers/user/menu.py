@@ -174,7 +174,7 @@ async def waiting_for_name(message: types.Message,state: FSMContext):
     await state.update_data(user_name=user_name)
 
     await state.set_state(OrderState.waiting_for_phone)
-    await message.answer(f"Приятно познакомиться, {user_name}! Теперь отправьте ваш номер телефона (или нажмите кнопку ниже)",)
+    await message.answer(f"Приятно познакомиться, {user_name}! Теперь напишите ваш номер телефона!",)
 
 
 

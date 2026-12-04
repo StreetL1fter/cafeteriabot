@@ -66,14 +66,14 @@ def format_order(user_id: int, items_json: str, total_price: int) -> str:
 @router_admin.message(Command("show_orders"))
 async def cmd_show_orders(message: types.Message):
     orders = await asyncio.to_thread(get_recent_orders)
-    logger.debug("show orders вернул -", repr(orders))
+    logger.debug("show_orders вернул: %r", orders)
     if not orders:
         await message.answer("Заказов нет.")
         return
 
     chunk = "<b>Последние заказы:</b>\n"
-    for user_id, items_json, total_price in orders:
-        block = format_order(user_id, items_json, total_price)
+    for order in orders:
+        block = format_order(order.user_id, order.items, order.total_price)
         if len(chunk) + len(block) > TG_LIMIT:
             await message.answer(chunk, parse_mode="HTML")
             chunk = ""
@@ -82,18 +82,3 @@ async def cmd_show_orders(message: types.Message):
         await message.answer(chunk, parse_mode="HTML")
 
 
-# @router_barista.message(Command("sum"))
-# async def get_allsum(message: types.Message):
-#     now = datetime.now().strftime("%d.%m.%Y %H:%M") 
-#     revenue = (await asyncio.to_thread(get_all_sum)) or 0
-#     users = await asyncio.to_thread(get_all_users)
-#     orders_count = await asyncio(get_all_count)
-
-#     await message.answer(
-#         f"📊 <b>Monti Coffee Bot, статистика на {now}</b>\n\n"
-#         f"💰 Выручка: <b>{revenue} ₽</b>\n"
-#         f"📦 Заказов: <b>{orders_count}</b>\n"
-#         f"👥 Клиентов: <b>{users}</b>",
-#         parse_mode="HTML",
-#     )
-    
