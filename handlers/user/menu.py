@@ -1,24 +1,29 @@
-from aiogram import F,Router,types,Bot
-from aiogram.filters import Command
-from aiogram.types import LoginUrl
-from aiogram.utils.keyboard import ReplyKeyboardBuilder
-from aiogram.utils.keyboard import InlineKeyboardBuilder
-from aiogram.types import FSInputFile
-from aiogram.enums import ParseMode
-from aiogram.fsm.state import StatesGroup, State
-from aiogram.fsm.context import FSMContext
-from states.Orderstate import OrderState
-from data.menu_main import MENU_DATA
-from pathlib import Path
-from config import ADMIN_ID, BARISTA_ID
-from database.models import save_user
-from database.models import save_orders
-from database.models import get_all_sum,get_all_users,get_all_count,get_user_by_id,show_orders
+import asyncio
 import json
 from datetime import datetime
-import sqlite3
-import asyncio
-from database.models import DB_NAME
+from pathlib import Path
+import sqlite3 as sqlite
+from aiogram import Bot, F, Router, types
+from aiogram.enums import ParseMode
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import FSInputFile, LoginUrl
+from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
+from database.models import DATABASE_URL
+from config import ADMIN_ID, BARISTA_ID
+from data.menu_main import MENU_DATA
+from database.models import (
+    get_all_count,
+    get_all_sum,
+    get_all_users,
+    get_recent_orders,
+    get_user_by_order_id,
+    save_order,
+    save_user,
+    make_order_done,
+)
+from states.Orderstate import OrderState
 
 
 now = datetime.now().strftime("%d.%m.%Y %H:%M")
@@ -228,7 +233,7 @@ async def waiting_for_phone(message: types.Message,state: FSMContext):
     save_user(message.from_user.id,user_name,phone_number)
 
     cart_items = json.dumps(cart,ensure_ascii=False)
-    order_id = save_orders(message.from_user.id,cart_items,total_price)
+    order_id = save_order(message.from_user.id,cart_items,total_price)
     button_builder = InlineKeyboardBuilder()
     button_builder.button(text="✅ Заказ готов", callback_data=f"order_done_{order_id}")
     await message.bot.send_message(chat_id=BARISTA_ID[0], text=barista_text, parse_mode="HTML",reply_markup=button_builder.as_markup())
@@ -238,27 +243,28 @@ async def waiting_for_phone(message: types.Message,state: FSMContext):
 
 
 @router.callback_query(F.data.startswith("order_done_"))
-async def order_done(callback: types.CallbackQuery,state: FSMContext):
+async def order_done(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
 
     order_id_str = callback.data.removeprefix("order_done_")
     order_id = int(order_id_str)
-    
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute("UPDATE orders SET status = 'done' WHERE order_id = ?",(order_id,))
-        conn.commit()
 
+    updated = make_order_done(order_id)
+    if not updated:
+        await callback.message.answer(f"Заказ #{order_id} не найден.")
+        return
 
-    client_id = get_user_by_id(order_id)
+    client_id = get_user_by_order_id(order_id)
     if client_id:
-        await callback.bot.send_message(chat_id=client_id, text="☕ Ваш заказ готов! Ждем вас на кассе.")
-
+        await callback.bot.send_message(
+            chat_id=client_id,
+            text="☕ Ваш заказ готов! Ждем вас на кассе.",
+        )
 
     await callback.message.edit_text(
-    text=f"{callback.message.text}\n\n✅ <b>ЗАКАЗ ВЫПОЛНЕН</b>", 
-    parse_mode="HTML",
-    reply_markup=None
+        text=f"{callback.message.text}\n\n✅ <b>ЗАКАЗ ВЫПОЛНЕН</b>",
+        parse_mode="HTML",
+        reply_markup=None,
     )
 
 

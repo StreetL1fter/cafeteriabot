@@ -1,106 +1,119 @@
-import sqlite3
+from datetime import datetime
 
-DB_NAME  = "monti.db"
+from sqlalchemy import DateTime, ForeignKey, Integer, String, create_engine, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-def init_db():
+DATABASE_URL = "sqlite:///monti.db"
+engine = create_engine(DATABASE_URL, echo=False)
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
 
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                user_id INTEGER PRIMARY KEY,
-                name TEXT,
-                phone TEXT, -- <-- Исправлено!
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS products (
-                product_key TEXT PRIMARY KEY,
-                name TEXT,
-                size TEXT,
-                price INTEGER,
-                is_available INTEGER DEFAULT 1
-            )
-        """)
-        
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS orders (
-                order_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                items TEXT,
-                total_price INTEGER,
-                status TEXT DEFAULT 'new',
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users (user_id)
-            )
-        """)
-        
-        conn.commit()
-
-def save_user(user_id: int, name: str, phone: str):
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute(
-            """
-    INSERT INTO users(user_id,name,phone)
-    VALUES(?,?,?)ON CONFLICT(user_id) DO UPDATE SET
-    name = excluded.name,
-    phone = excluded.phone
-        """,(user_id,name,phone)
+class Base(DeclarativeBase):
+    def __repr__(self) -> str:
+        columns = ", ".join(
+            f"{col.name}={getattr(self, col.name)!r}"
+            for col in self.__table__.columns
         )
-    conn.commit()
+        return f"<{self.__class__.__name__}({columns})>"
 
 
-def save_orders(user_id: int, items_json: str, total_price: int):
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute(
-            """INSERT INTO orders(user_id,items,total_price)
-            VALUES(?,?,?)""",(user_id,items_json,total_price)
+class User(Base):
+    __tablename__ = "users"
 
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now()
+    )
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    product_key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    size: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    price: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_available: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    order_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
+    items: Mapped[str | None] = mapped_column(String, nullable=True)
+    total_price: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(50), default="new")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now()
+    )
+
+
+def init_db() -> None:
+    Base.metadata.create_all(bind=engine)
+
+
+def save_user(user_id: int, name: str, phone:str)-> None:
+    with SessionLocal() as session:
+        user = session.get(User,user_id)
+        if user is None:
+            user = User(user_id=user_id,name=name,phone=phone)
+            session.add(user)
+        else:
+            user.name = name
+            user.phone = phone
+    session.commit()
+
+
+def save_order(user_id: int, items_json: str, total_price: int) -> int:
+    with SessionLocal() as session:
+        order = Order(
+            user_id=user_id,
+            items=items_json,
+            total_price=total_price,
         )
-        conn.commit()
-        return cur.lastrowid
+        session.add(order)
+        session.commit()
+        session.refresh(order)
+        return order.order_id
 
 
-def show_orders():
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute(
-            """SELECT user_id, items, total_price FROM orders ORDER BY order_id DESC LIMIT 5"""
-        )
-
-        order_id = cur.lastrowid
-        return order_id
-
-def get_all_users():
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT DISTINCT user_id FROM users")
-        return [row[0] for row in cur.fetchall()] 
-
-def get_all_sum():
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT sum(total_price) FROM orders")
-        result = cur.fetchone()
-        return result[0] if result and result[0] else 0
-
-def get_all_count():
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) from orders")
-        result = cur.fetchone()
-        return result[0] if result and result[0] else 0
+def get_recent_orders(limit: int = 5) -> list[Order]:
+    with SessionLocal() as session:
+        stmt = select(Order).order_by(Order.order_id.desc()).limit(limit)
+        return list(session.scalars(stmt).all())
 
 
-def get_user_by_id(order_id: int):
-    with sqlite3.connect(DB_NAME) as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT user_id FROM orders WHERE order_id = ?",(order_id,))
-        result = cur.fetchone()
-        return result[0] if result and result[0] else 0
-    
+def get_all_users() -> list[int]:
+    with SessionLocal() as session:
+        stmt = select(User.user_id).distinct()
+        return list(session.scalars(stmt).all())
+
+
+def get_all_sum() -> int:
+    with SessionLocal() as session:
+        stmt = select(func.coalesce(func.sum(Order.total_price), 0))
+        return int(session.scalar(stmt) or 0)
+
+
+def get_all_count() -> int:
+    with SessionLocal() as session:
+        stmt = select(func.count(Order.order_id))
+        return int(session.scalar(stmt) or 0)
+
+
+def get_user_by_order_id(order_id: int) -> int:
+    with SessionLocal() as session:
+        order = session.get(Order, order_id)
+        return order.user_id if order else 0
+
+def make_order_done(order_id:int) -> bool:
+    with SessionLocal() as session:
+        order = session.get(Order,order_id)
+        if order is None:
+            return False
+        order.status = "None"
+        session.commit()
+        return True

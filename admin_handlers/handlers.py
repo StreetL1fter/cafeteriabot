@@ -9,7 +9,9 @@ from aiogram.filters import BaseFilter, Command
 from config import ADMIN_ID
 from config import BARISTA_ID
 from data.menu_main import MENU_DATA
-from database.models import show_orders,get_all_count,get_all_sum,get_all_users,get_user_by_id
+
+from database.models import get_recent_orders
+
 from datetime import datetime
 
 
@@ -63,7 +65,7 @@ def format_order(user_id: int, items_json: str, total_price: int) -> str:
 
 @router_admin.message(Command("show_orders"))
 async def cmd_show_orders(message: types.Message):
-    orders = await asyncio.to_thread(show_orders)
+    orders = await asyncio.to_thread(get_recent_orders)
     logger.debug("show orders вернул -", repr(orders))
     if not orders:
         await message.answer("Заказов нет.")

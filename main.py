@@ -21,7 +21,7 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 logging.basicConfig(level=logging.INFO)
 
-antispam = BaseClass(limit_seconds=1.0)
+antispam = BaseClass(limit_seconds=1.5)
 
 
 
